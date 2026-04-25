@@ -96,22 +96,8 @@
   background-size: 48px 48px, 48px 48px, 100% 100%;
 }
 
-@utility scanlines {
-  position: relative;
-}
-@utility scanlines::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background: repeating-linear-gradient(
-    to bottom,
-    transparent 0,
-    transparent 2px,
-    oklch(0 0 0 / 0.08) 3px,
-    transparent 4px
-  );
-  mix-blend-mode: overlay;
+@utility text-glow {
+  text-shadow: 0 0 8px oklch(0.78 0.16 65 / 0.6), 0 0 2px oklch(0.78 0.16 65 / 0.8);
 }
 
 @utility text-glow {
