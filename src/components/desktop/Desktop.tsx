@@ -5,6 +5,7 @@ import { TopBar } from "./TopBar";
 import { DesktopIcons } from "./DesktopIcons";
 import { Dock } from "./Dock";
 import { BootSequence } from "./BootSequence";
+import { LoginScreen } from "./LoginScreen";
 import { ReadmeWindow } from "./windows/ReadmeWindow";
 import { ProgramsWindow } from "./windows/ProgramsWindow";
 import { InstructorsWindow } from "./windows/InstructorsWindow";
@@ -13,6 +14,10 @@ import { FirefoxWindow } from "./windows/FirefoxWindow";
 import { VSCodeWindow } from "./windows/VSCodeWindow";
 import { TerminalWindow } from "./windows/TerminalWindow";
 import { SettingsWindow } from "./windows/SettingsWindow";
+import { CoursesWindow } from "./windows/CoursesWindow";
+import { LiveClassroomWindow } from "./windows/LiveClassroomWindow";
+import { CommunityWindow } from "./windows/CommunityWindow";
+import { ProfileWindow } from "./windows/ProfileWindow";
 import { Toaster } from "@/components/ui/sonner";
 
 function MobileFallback() {
@@ -67,46 +72,82 @@ function Section({ title, children, id }: { title: string; children: React.React
 }
 
 function DesktopInner({ initialOpen }: { initialOpen?: WindowId }) {
-  const { open } = useWindowManager();
+  const { open, close } = useWindowManager();
   const { setTheme } = useTheme();
+  const [wallpaper, setWallpaper] = useState(() => {
+    try { return localStorage.getItem("edunexuz-wallpaper") || ""; } catch { return ""; }
+  });
 
   useEffect(() => {
     if (initialOpen && initialOpen !== "readme") open(initialOpen);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Listen for terminal-driven actions
+  // Listen for terminal-driven actions and wallpaper changes
   useEffect(() => {
     function onOpen(e: Event) {
       const id = (e as CustomEvent<WindowId>).detail;
       if (id) open(id);
     }
+    function onClose(e: Event) {
+      const id = (e as CustomEvent<WindowId>).detail;
+      if (id) close(id);
+    }
     function onTheme(e: Event) {
       const t = (e as CustomEvent<string>).detail as ThemeId;
       if (THEMES.some((x) => x.id === t)) setTheme(t);
     }
+    function onWallpaper(e: Event) {
+      const url = (e as CustomEvent<string>).detail;
+      setWallpaper(url || "");
+    }
     window.addEventListener("edunexuz-open-window", onOpen);
+    window.addEventListener("edunexuz-close-window", onClose);
     window.addEventListener("edunexuz-set-theme", onTheme);
+    window.addEventListener("edunexuz-wallpaper-change", onWallpaper);
     return () => {
       window.removeEventListener("edunexuz-open-window", onOpen);
+      window.removeEventListener("edunexuz-close-window", onClose);
       window.removeEventListener("edunexuz-set-theme", onTheme);
+      window.removeEventListener("edunexuz-wallpaper-change", onWallpaper);
     };
-  }, [open, setTheme]);
+  }, [open, close, setTheme]);
 
   return (
     <div className="relative flex flex-col h-screen w-screen overflow-hidden bg-background">
       <TopBar />
-      <main className="relative flex-1 hex-grid overflow-hidden">
-        {/* ambient warm orbs */}
-        <div className="ambient-orb animate-drift" style={{ top: "10%", left: "8%", width: 320, height: 320, background: "var(--amber-glow)" }} />
-        <div className="ambient-orb animate-drift" style={{ bottom: "8%", right: "6%", width: 380, height: 380, background: "var(--primary)", animationDelay: "-6s" }} />
+      <main
+        className="relative flex-1 overflow-hidden"
+        style={{
+          backgroundImage: wallpaper
+            ? `url(${wallpaper})`
+            : undefined,
+          backgroundSize: "cover",
+          backgroundPosition: "center",
+        }}
+      >
+        {/* Hex grid overlay (dimmed when wallpaper active) */}
+        <div className={`absolute inset-0 hex-grid ${wallpaper ? "opacity-30" : ""}`} />
+
+        {/* ambient warm orbs (hidden when wallpaper active) */}
+        {!wallpaper && (
+          <>
+            <div className="ambient-orb animate-drift" style={{ top: "10%", left: "8%", width: 320, height: 320, background: "var(--amber-glow)" }} />
+            <div className="ambient-orb animate-drift" style={{ bottom: "8%", right: "6%", width: 380, height: 380, background: "var(--primary)", animationDelay: "-6s" }} />
+          </>
+        )}
+
         <DesktopIcons />
-        <div className="absolute inset-0 grid place-items-center pointer-events-none select-none">
+
+        {/* Center branding (dimmed when wallpaper active) */}
+        <div className={`absolute inset-0 grid place-items-center pointer-events-none select-none ${wallpaper ? "opacity-10" : ""}`}>
           <div className="text-center font-mono">
             <div className="text-primary/15 text-glow text-[10vw] leading-none tracking-widest">EDUNEXUZ</div>
             <div className="text-cyan-signal/40 text-xs uppercase tracking-[0.5em] mt-2">// warm // tutoring network</div>
           </div>
         </div>
+
+        {/* All windows */}
         <ReadmeWindow />
         <ProgramsWindow />
         <InstructorsWindow />
@@ -115,6 +156,11 @@ function DesktopInner({ initialOpen }: { initialOpen?: WindowId }) {
         <VSCodeWindow />
         <TerminalWindow />
         <SettingsWindow />
+        <CoursesWindow />
+        <LiveClassroomWindow />
+        <CommunityWindow />
+        <ProfileWindow />
+
         <Dock />
       </main>
     </div>
@@ -122,24 +168,42 @@ function DesktopInner({ initialOpen }: { initialOpen?: WindowId }) {
 }
 
 export function Desktop({ initialOpen }: { initialOpen?: WindowId }) {
-  const [booted, setBooted] = useState(false);
+  const [state, setState] = useState<"login" | "boot" | "desktop">("login");
 
   useEffect(() => {
-    if (sessionStorage.getItem("edunexuz-booted") === "1") setBooted(true);
+    // Check if already logged in
+    try {
+      const user = localStorage.getItem("edunexuz-user");
+      const booted = sessionStorage.getItem("edunexuz-booted");
+      if (user && booted === "1") {
+        setState("desktop");
+      } else if (user) {
+        setState("boot");
+      }
+    } catch {}
   }, []);
 
-  function done() {
+  function handleLogin() {
+    setState("boot");
+  }
+
+  function handleBooted() {
     sessionStorage.setItem("edunexuz-booted", "1");
-    setBooted(true);
+    setState("desktop");
   }
 
   return (
     <WindowManagerProvider>
-      {!booted && <BootSequence onDone={done} />}
-      <div className="hidden md:block">
-        <DesktopInner initialOpen={initialOpen} />
-      </div>
-      <MobileFallback />
+      {state === "login" && <LoginScreen onLogin={handleLogin} />}
+      {state === "boot" && <BootSequence onDone={handleBooted} />}
+      {state === "desktop" && (
+        <>
+          <div className="hidden md:block">
+            <DesktopInner initialOpen={initialOpen} />
+          </div>
+          <MobileFallback />
+        </>
+      )}
       <Toaster />
     </WindowManagerProvider>
   );

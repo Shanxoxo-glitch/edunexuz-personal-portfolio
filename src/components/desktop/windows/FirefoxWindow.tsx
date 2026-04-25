@@ -1,91 +1,254 @@
-import { useState } from "react";
+import { useState, useRef, useCallback } from "react";
 import { Window } from "../Window";
-import { ArrowLeft, ArrowRight, RotateCw, Home, Star, Shield } from "lucide-react";
+import { ArrowLeft, ArrowRight, RotateCw, Home, Star, Shield, Plus, X, Search } from "lucide-react";
 
 interface Tab {
   id: string;
   title: string;
   url: string;
+  history: string[];
+  historyIndex: number;
+  loading: boolean;
 }
 
-const HOMEPAGE = (
-  <div className="p-8 max-w-3xl mx-auto font-sans">
-    <div className="flex items-center gap-3 mb-8">
-      <div className="h-12 w-12 rounded-full bg-gradient-to-br from-primary to-amber-glow grid place-items-center text-2xl">🦊</div>
-      <div>
-        <div className="text-2xl text-foreground">EduNexuZ Start</div>
-        <div className="text-xs text-muted-foreground">Your warm corner of the web</div>
-      </div>
-    </div>
-    <div className="flex items-center gap-2 mb-8 px-4 py-3 rounded-full border border-border bg-surface-2/60">
-      <span className="text-muted-foreground text-sm">🔍</span>
-      <input
-        placeholder="Search the web or type a URL"
-        className="flex-1 bg-transparent outline-none text-sm placeholder:text-muted-foreground"
-      />
-    </div>
-    <div className="grid grid-cols-4 gap-3">
-      {[
-        { name: "Programs", icon: "📚" },
-        { name: "Instructors", icon: "👥" },
-        { name: "Calendar", icon: "📅" },
-        { name: "Library", icon: "📖" },
-        { name: "Lab", icon: "🧪" },
-        { name: "Notes", icon: "📝" },
-        { name: "Forum", icon: "💬" },
-        { name: "Help", icon: "✨" },
-      ].map((s) => (
-        <div key={s.name} className="flex flex-col items-center gap-2 p-3 rounded-md border border-border bg-surface/50 hover:border-primary/60 hover:bg-primary/5 cursor-pointer transition-colors">
-          <span className="text-2xl">{s.icon}</span>
-          <span className="text-xs text-foreground/85">{s.name}</span>
-        </div>
-      ))}
-    </div>
-  </div>
-);
+const BOOKMARKS = [
+  { name: "Wikipedia", url: "https://www.wikipedia.org" },
+  { name: "Google", url: "https://www.google.com/webhp?igu=1" },
+  { name: "MDN", url: "https://developer.mozilla.org" },
+  { name: "GitHub", url: "https://github.com" },
+  { name: "YouTube", url: "https://www.youtube.com" },
+  { name: "Reddit", url: "https://www.reddit.com" },
+];
+
+const DEFAULT_URL = "https://www.wikipedia.org";
+
+let tabCounter = 3;
+
+function createTab(url: string = DEFAULT_URL): Tab {
+  return {
+    id: String(tabCounter++),
+    title: "New Tab",
+    url,
+    history: [url],
+    historyIndex: 0,
+    loading: true,
+  };
+}
 
 export function FirefoxWindow() {
-  const [tabs] = useState<Tab[]>([
-    { id: "1", title: "EduNexuZ — Start", url: "edunexuz://start" },
-    { id: "2", title: "Course Catalog", url: "edunexuz://programs" },
+  const [tabs, setTabs] = useState<Tab[]>([
+    { id: "1", title: "Wikipedia", url: DEFAULT_URL, history: [DEFAULT_URL], historyIndex: 0, loading: false },
   ]);
-  const [active, setActive] = useState("1");
+  const [activeTab, setActiveTab] = useState("1");
+  const [urlInput, setUrlInput] = useState(DEFAULT_URL);
+  const iframeRef = useRef<HTMLIFrameElement>(null);
+
+  const currentTab = tabs.find((t) => t.id === activeTab) ?? tabs[0];
+
+  const updateTab = useCallback((id: string, updates: Partial<Tab>) => {
+    setTabs((prev) => prev.map((t) => (t.id === id ? { ...t, ...updates } : t)));
+  }, []);
+
+  const navigate = useCallback((url: string) => {
+    let finalUrl = url.trim();
+    if (!finalUrl) return;
+
+    // Add protocol if missing
+    if (!finalUrl.startsWith("http://") && !finalUrl.startsWith("https://")) {
+      if (finalUrl.includes(".") && !finalUrl.includes(" ")) {
+        finalUrl = "https://" + finalUrl;
+      } else {
+        // Search query
+        finalUrl = `https://www.google.com/search?igu=1&q=${encodeURIComponent(finalUrl)}`;
+      }
+    }
+
+    setTabs((prev) =>
+      prev.map((t) => {
+        if (t.id !== activeTab) return t;
+        const newHistory = [...t.history.slice(0, t.historyIndex + 1), finalUrl];
+        return {
+          ...t,
+          url: finalUrl,
+          history: newHistory,
+          historyIndex: newHistory.length - 1,
+          loading: true,
+        };
+      })
+    );
+    setUrlInput(finalUrl);
+  }, [activeTab]);
+
+  const goBack = () => {
+    if (!currentTab || currentTab.historyIndex <= 0) return;
+    const newIndex = currentTab.historyIndex - 1;
+    const newUrl = currentTab.history[newIndex];
+    updateTab(currentTab.id, { url: newUrl, historyIndex: newIndex, loading: true });
+    setUrlInput(newUrl);
+  };
+
+  const goForward = () => {
+    if (!currentTab || currentTab.historyIndex >= currentTab.history.length - 1) return;
+    const newIndex = currentTab.historyIndex + 1;
+    const newUrl = currentTab.history[newIndex];
+    updateTab(currentTab.id, { url: newUrl, historyIndex: newIndex, loading: true });
+    setUrlInput(newUrl);
+  };
+
+  const reload = () => {
+    if (!currentTab) return;
+    updateTab(currentTab.id, { loading: true });
+    if (iframeRef.current) {
+      iframeRef.current.src = currentTab.url;
+    }
+  };
+
+  const goHome = () => navigate(DEFAULT_URL);
+
+  const addTab = () => {
+    const t = createTab();
+    setTabs((prev) => [...prev, t]);
+    setActiveTab(t.id);
+    setUrlInput(t.url);
+  };
+
+  const closeTab = (id: string) => {
+    if (tabs.length <= 1) return;
+    const idx = tabs.findIndex((t) => t.id === id);
+    const newTabs = tabs.filter((t) => t.id !== id);
+    setTabs(newTabs);
+    if (activeTab === id) {
+      const newActive = newTabs[Math.min(idx, newTabs.length - 1)];
+      setActiveTab(newActive.id);
+      setUrlInput(newActive.url);
+    }
+  };
+
+  const switchTab = (id: string) => {
+    setActiveTab(id);
+    const tab = tabs.find((t) => t.id === id);
+    if (tab) setUrlInput(tab.url);
+  };
 
   return (
     <Window id="firefox">
-      <div className="flex flex-col h-full bg-surface">
+      <div className="flex flex-col h-full" style={{ background: "#1c1b22" }}>
         {/* Tab strip */}
-        <div className="flex items-end gap-1 px-2 pt-2 bg-surface-2/70 border-b border-border">
+        <div className="flex items-end gap-0.5 px-2 pt-1.5" style={{ background: "#1c1b22" }}>
           {tabs.map((t) => (
-            <button
+            <div
               key={t.id}
-              onClick={() => setActive(t.id)}
-              className={`px-3 py-1.5 text-xs rounded-t-md border-t border-l border-r truncate max-w-[200px] ${
-                active === t.id
-                  ? "bg-surface text-foreground border-border"
-                  : "bg-surface-2/40 text-muted-foreground border-transparent hover:bg-surface/60"
+              onClick={() => switchTab(t.id)}
+              className={`group flex items-center gap-2 px-3 py-1.5 text-xs rounded-t-md cursor-pointer max-w-[200px] ${
+                activeTab === t.id
+                  ? "text-white"
+                  : "text-gray-400 hover:text-gray-200"
               }`}
+              style={{
+                background: activeTab === t.id ? "#42414d" : "transparent",
+              }}
             >
-              🦊 {t.title}
+              <span className="text-[10px]">🦊</span>
+              <span className="truncate flex-1">{t.title}</span>
+              {t.loading && <span className="animate-spin text-[10px]">⟳</span>}
+              {tabs.length > 1 && (
+                <button
+                  onClick={(e) => { e.stopPropagation(); closeTab(t.id); }}
+                  className="opacity-0 group-hover:opacity-100 hover:bg-white/10 rounded p-0.5"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              )}
+            </div>
+          ))}
+          <button
+            onClick={addTab}
+            className="grid place-items-center h-7 w-7 text-gray-400 hover:text-white hover:bg-white/10 rounded ml-1"
+          >
+            <Plus className="h-3.5 w-3.5" />
+          </button>
+        </div>
+
+        {/* URL bar */}
+        <div className="flex items-center gap-2 px-3 py-1.5" style={{ background: "#2b2a33", borderBottom: "1px solid #3a3944" }}>
+          <button
+            onClick={goBack}
+            disabled={!currentTab || currentTab.historyIndex <= 0}
+            className="text-gray-400 hover:text-white disabled:opacity-30 disabled:hover:text-gray-400"
+          >
+            <ArrowLeft className="h-4 w-4" />
+          </button>
+          <button
+            onClick={goForward}
+            disabled={!currentTab || currentTab.historyIndex >= currentTab.history.length - 1}
+            className="text-gray-400 hover:text-white disabled:opacity-30 disabled:hover:text-gray-400"
+          >
+            <ArrowRight className="h-4 w-4" />
+          </button>
+          <button onClick={reload} className="text-gray-400 hover:text-white">
+            <RotateCw className="h-4 w-4" />
+          </button>
+          <button onClick={goHome} className="text-gray-400 hover:text-white">
+            <Home className="h-4 w-4" />
+          </button>
+
+          <form
+            onSubmit={(e) => { e.preventDefault(); navigate(urlInput); }}
+            className="flex-1 flex items-center gap-2 px-3 py-1.5 rounded-md text-xs"
+            style={{ background: "#1c1b22", border: "1px solid #3a3944" }}
+          >
+            <Shield className="h-3.5 w-3.5 text-green-400 shrink-0" />
+            <input
+              value={urlInput}
+              onChange={(e) => setUrlInput(e.target.value)}
+              className="flex-1 bg-transparent outline-none text-gray-200 placeholder:text-gray-500"
+              placeholder="Search or enter address"
+            />
+            <Search className="h-3.5 w-3.5 text-gray-500" />
+          </form>
+
+          <button className="text-gray-400 hover:text-white">
+            <Star className="h-4 w-4" />
+          </button>
+        </div>
+
+        {/* Bookmarks bar */}
+        <div className="flex items-center gap-1 px-3 py-1" style={{ background: "#2b2a33", borderBottom: "1px solid #3a3944" }}>
+          {BOOKMARKS.map((b) => (
+            <button
+              key={b.name}
+              onClick={() => navigate(b.url)}
+              className="px-2 py-0.5 text-[11px] text-gray-400 hover:text-white hover:bg-white/10 rounded transition-colors"
+            >
+              {b.name}
             </button>
           ))}
-          <button className="ml-1 h-6 w-6 grid place-items-center text-muted-foreground hover:text-foreground">+</button>
         </div>
-        {/* URL bar */}
-        <div className="flex items-center gap-2 px-3 py-2 border-b border-border bg-surface">
-          <button className="text-muted-foreground hover:text-primary"><ArrowLeft className="h-4 w-4" /></button>
-          <button className="text-muted-foreground hover:text-primary"><ArrowRight className="h-4 w-4" /></button>
-          <button className="text-muted-foreground hover:text-primary"><RotateCw className="h-4 w-4" /></button>
-          <button className="text-muted-foreground hover:text-primary"><Home className="h-4 w-4" /></button>
-          <div className="flex-1 flex items-center gap-2 px-3 py-1.5 rounded-full bg-surface-2 border border-border text-xs">
-            <Shield className="h-3.5 w-3.5 text-primary" />
-            <span className="text-foreground/80 truncate">{tabs.find((t) => t.id === active)?.url}</span>
-          </div>
-          <button className="text-muted-foreground hover:text-primary"><Star className="h-4 w-4" /></button>
-        </div>
+
         {/* Content */}
-        <div className="flex-1 overflow-auto bg-background/60">
-          {HOMEPAGE}
+        <div className="flex-1 relative" style={{ background: "#fff" }}>
+          {currentTab && (
+            <iframe
+              ref={iframeRef}
+              key={currentTab.id + "-" + currentTab.url}
+              src={currentTab.url}
+              title={currentTab.title}
+              className="absolute inset-0 w-full h-full border-0"
+              sandbox="allow-same-origin allow-scripts allow-popups allow-forms allow-modals"
+              onLoad={() => {
+                updateTab(currentTab.id, {
+                  loading: false,
+                  title: currentTab.url.replace(/^https?:\/\/(www\.)?/, "").split("/")[0] || "New Tab",
+                });
+              }}
+              onError={() => updateTab(currentTab.id, { loading: false, title: "Error" })}
+            />
+          )}
+          {currentTab?.loading && (
+            <div className="absolute top-0 left-0 right-0 h-0.5 z-10">
+              <div className="h-full bg-blue-500 animate-pulse" style={{ width: "60%", boxShadow: "0 0 10px rgba(59,130,246,0.5)" }} />
+            </div>
+          )}
         </div>
       </div>
     </Window>
