@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { WindowManagerProvider, useWindowManager, type WindowId } from "@/lib/window-manager";
+import { useTheme, type ThemeId, THEMES } from "@/lib/theme-provider";
 import { TopBar } from "./TopBar";
 import { DesktopIcons } from "./DesktopIcons";
 import { Dock } from "./Dock";
@@ -8,6 +9,10 @@ import { ReadmeWindow } from "./windows/ReadmeWindow";
 import { ProgramsWindow } from "./windows/ProgramsWindow";
 import { InstructorsWindow } from "./windows/InstructorsWindow";
 import { EnrollWindow } from "./windows/EnrollWindow";
+import { FirefoxWindow } from "./windows/FirefoxWindow";
+import { VSCodeWindow } from "./windows/VSCodeWindow";
+import { TerminalWindow } from "./windows/TerminalWindow";
+import { SettingsWindow } from "./windows/SettingsWindow";
 import { Toaster } from "@/components/ui/sonner";
 
 function MobileFallback() {
@@ -15,7 +20,7 @@ function MobileFallback() {
     <div className="md:hidden min-h-screen overflow-y-auto bg-background hex-grid">
       <div className="px-5 py-6 space-y-8">
         <header className="font-mono">
-          <div className="text-[10px] uppercase tracking-[0.3em] text-primary text-glow">// ctOS network</div>
+          <div className="text-[10px] uppercase tracking-[0.3em] text-primary text-glow">// warm tutoring network</div>
           <h1 className="text-3xl text-foreground mt-1">EduNexuZ</h1>
           <p className="text-sm text-muted-foreground mt-2">
             Tutoring for the connected generation. Math, sciences, languages, CS and test prep — paired with
@@ -44,7 +49,7 @@ function MobileFallback() {
             <div><span className="text-muted-foreground">hq:</span> London / Berlin</div>
           </div>
           <p className="text-xs text-muted-foreground mt-4">
-            Open this site on a larger screen to use the full ctOS desktop interface.
+            Open this site on a larger screen to use the full warm desktop interface.
           </p>
         </Section>
       </div>
@@ -63,26 +68,53 @@ function Section({ title, children, id }: { title: string; children: React.React
 
 function DesktopInner({ initialOpen }: { initialOpen?: WindowId }) {
   const { open } = useWindowManager();
+  const { setTheme } = useTheme();
+
   useEffect(() => {
     if (initialOpen && initialOpen !== "readme") open(initialOpen);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Listen for terminal-driven actions
+  useEffect(() => {
+    function onOpen(e: Event) {
+      const id = (e as CustomEvent<WindowId>).detail;
+      if (id) open(id);
+    }
+    function onTheme(e: Event) {
+      const t = (e as CustomEvent<string>).detail as ThemeId;
+      if (THEMES.some((x) => x.id === t)) setTheme(t);
+    }
+    window.addEventListener("edunexuz-open-window", onOpen);
+    window.addEventListener("edunexuz-set-theme", onTheme);
+    return () => {
+      window.removeEventListener("edunexuz-open-window", onOpen);
+      window.removeEventListener("edunexuz-set-theme", onTheme);
+    };
+  }, [open, setTheme]);
+
   return (
     <div className="relative flex flex-col h-screen w-screen overflow-hidden bg-background">
       <TopBar />
-      <main className="relative flex-1 hex-grid">
+      <main className="relative flex-1 hex-grid overflow-hidden">
+        {/* ambient warm orbs */}
+        <div className="ambient-orb animate-drift" style={{ top: "10%", left: "8%", width: 320, height: 320, background: "var(--amber-glow)" }} />
+        <div className="ambient-orb animate-drift" style={{ bottom: "8%", right: "6%", width: 380, height: 380, background: "var(--primary)", animationDelay: "-6s" }} />
         <DesktopIcons />
         <div className="absolute inset-0 grid place-items-center pointer-events-none select-none">
           <div className="text-center font-mono">
             <div className="text-primary/15 text-glow text-[10vw] leading-none tracking-widest">EDUNEXUZ</div>
-            <div className="text-cyan-signal/40 text-xs uppercase tracking-[0.5em] mt-2">// ctOS // tutoring network</div>
+            <div className="text-cyan-signal/40 text-xs uppercase tracking-[0.5em] mt-2">// warm // tutoring network</div>
           </div>
         </div>
         <ReadmeWindow />
         <ProgramsWindow />
         <InstructorsWindow />
         <EnrollWindow />
+        <FirefoxWindow />
+        <VSCodeWindow />
+        <TerminalWindow />
+        <SettingsWindow />
         <Dock />
       </main>
     </div>
