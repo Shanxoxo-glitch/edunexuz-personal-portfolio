@@ -1,6 +1,14 @@
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
 
-export type WindowId = "readme" | "programs" | "instructors" | "enroll";
+export type WindowId =
+  | "readme"
+  | "programs"
+  | "instructors"
+  | "enroll"
+  | "firefox"
+  | "vscode"
+  | "terminal"
+  | "settings";
 
 export interface WindowState {
   id: WindowId;
@@ -31,37 +39,69 @@ const DEFAULTS: Record<WindowId, Omit<WindowState, "zIndex">> = {
     title: "readme.txt — EduNexuZ",
     isOpen: true,
     isMinimized: false,
-    position: { x: 140, y: 80 },
-    size: { w: 880, h: 560 },
+    position: { x: 120, y: 70 },
+    size: { w: 820, h: 540 },
   },
   programs: {
     id: "programs",
     title: "programs/ — File Manager",
     isOpen: false,
     isMinimized: false,
-    position: { x: 220, y: 110 },
-    size: { w: 920, h: 580 },
+    position: { x: 200, y: 100 },
+    size: { w: 880, h: 560 },
   },
   instructors: {
     id: "instructors",
     title: "instructors/ — Network",
     isOpen: false,
     isMinimized: false,
-    position: { x: 260, y: 140 },
-    size: { w: 900, h: 580 },
+    position: { x: 240, y: 130 },
+    size: { w: 860, h: 560 },
   },
   enroll: {
     id: "enroll",
     title: "enroll.form — Secure Channel",
     isOpen: false,
     isMinimized: false,
-    position: { x: 320, y: 90 },
-    size: { w: 760, h: 600 },
+    position: { x: 300, y: 90 },
+    size: { w: 720, h: 580 },
+  },
+  firefox: {
+    id: "firefox",
+    title: "Mozilla Firefox",
+    isOpen: false,
+    isMinimized: false,
+    position: { x: 160, y: 60 },
+    size: { w: 920, h: 600 },
+  },
+  vscode: {
+    id: "vscode",
+    title: "Visual Studio Code — workspace",
+    isOpen: false,
+    isMinimized: false,
+    position: { x: 180, y: 80 },
+    size: { w: 940, h: 580 },
+  },
+  terminal: {
+    id: "terminal",
+    title: "Terminal — bash",
+    isOpen: false,
+    isMinimized: false,
+    position: { x: 280, y: 140 },
+    size: { w: 720, h: 440 },
+  },
+  settings: {
+    id: "settings",
+    title: "Settings — Appearance",
+    isOpen: false,
+    isMinimized: false,
+    position: { x: 220, y: 100 },
+    size: { w: 780, h: 560 },
   },
 };
 
 export function WindowManagerProvider({ children }: { children: ReactNode }) {
-  const [counter, setCounter] = useState(10);
+  const [counter, setCounter] = useState(20);
   const [windows, setWindows] = useState<Record<WindowId, WindowState>>(() => {
     const init = {} as Record<WindowId, WindowState>;
     let z = 1;
